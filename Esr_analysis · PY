@@ -1,0 +1,65 @@
+"""Lande g-factor of DPPH from electron spin resonance (ESR) readings."""
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Experimental constants (CGS units)
+NU = 13e6          # oscillator frequency, Hz
+P = 7.6            # maximum X deflection, cm
+RADIUS = 7.7       # Helmholtz coil radius, cm
+TURNS = 500        # turns in each coil
+H_PLANCK = 6.625e-27   # erg s
+MU_B = 0.927e-20       # erg/gauss
+G_ACCEPTED = 2.0036    # accepted value for DPPH
+
+current_mA, separation = np.loadtxt("esr_data.csv", delimiter=",", skiprows=1, unpack=True)
+current = current_mA / 1000    # A
+Q = separation / 2             # cm
+
+# Field per unit current at the centre of the coils, gauss/A
+k = 32 * np.pi * TURNS / (10 * np.sqrt(125) * RADIUS)
+
+
+def resonance_field(q_times_i):
+    """Resonance field H0 in gauss from the product Q*I (cm A)."""
+    return 2 * np.sqrt(2) * k * q_times_i / P
+
+
+def g_factor(h0):
+    return H_PLANCK * NU / (MU_B * h0)
+
+
+def percent_error(g):
+    return abs(g - G_ACCEPTED) / G_ACCEPTED * 100
+
+
+# Calculation method
+H0 = resonance_field(Q * current)
+g = g_factor(H0)
+
+print(" I (mA)  Q (cm)  H0 (G)     g")
+for row in zip(current_mA, Q, H0, g):
+    print("{:7.0f} {:7.1f} {:7.2f} {:5.2f}".format(*row))
+
+# Graphical method: least-squares line Q = slope / I through the origin
+x = 1 / current
+slope = np.sum(x * Q) / np.sum(x * x)
+g_graph = g_factor(resonance_field(slope))
+
+print(f"\nMean g      = {g.mean():.2f} (error {percent_error(g.mean()):.1f} %)")
+print(f"Slope (Q*I) = {slope:.4f} A cm")
+print(f"Graphical g = {g_graph:.2f} (error {percent_error(g_graph):.1f} %)")
+
+# Plot Q against 1/I
+fig, ax = plt.subplots(figsize=(7, 4.5))
+line_x = np.array([0, 10.8])
+ax.plot(line_x, slope * line_x, color="#52514e", linewidth=1.5,
+        label="Best-fit line through origin")
+ax.plot(x, Q, "o", color="#2a78d6", markersize=7, label="Observations")
+ax.set(xlabel=r"1/I (A$^{-1}$)", ylabel="Q (cm)", title="ESR of DPPH: Q against 1/I",
+       xlim=(0, 11), ylim=(0, 2.8))
+ax.grid(color="#e6e5e0", linewidth=0.8)
+ax.set_axisbelow(True)
+ax.legend(frameon=False)
+fig.tight_layout()
+fig.savefig("q_vs_inverse_current.png", dpi=200)
+plt.show()
